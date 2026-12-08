@@ -234,6 +234,7 @@ if ('IntersectionObserver' in window) {  if (!motionPreference?.matches) {
 (() => {
   const CONTACT_EMAIL = 'cakhil7025@gmail.com';
   const EMAIL_SUBJECT = 'Arété – CV Enquiry';
+  const MAX_MAILTO_URL_LENGTH = 2000;
   const form = document.querySelector('#cv-request-form');
   if (!form) return;
   const submitButton = document.querySelector('#cv-request-submit');
@@ -242,15 +243,101 @@ if ('IntersectionObserver' in window) {  if (!motionPreference?.matches) {
 
   submitButton.disabled = false;
 
-  const setStatus = (message, state, mailtoUrl = '') => {
+  const clearFallbackBox = () => {
+    const existing = form.querySelector('#cv-enquiry-fallback');
+    if (existing) existing.remove();
+  };
+
+  const showClipboardFallback = (formattedEmail) => {
+    clearFallbackBox();
+    const wrapper = document.createElement('div');
+    wrapper.id = 'cv-enquiry-fallback';
+    wrapper.style.width = '100%';
+    wrapper.style.maxWidth = '34rem';
+    wrapper.style.display = 'grid';
+    wrapper.style.gap = '0.45rem';
+
+    const label = document.createElement('label');
+    label.htmlFor = 'cv-enquiry-fallback-text';
+    label.textContent = 'Copy your complete enquiry below (Ctrl+C / Cmd+C):';
+    label.style.fontSize = '0.76rem';
+    label.style.color = 'var(--color-text-muted)';
+
+    const box = document.createElement('textarea');
+    box.id = 'cv-enquiry-fallback-text';
+    box.readOnly = true;
+    box.rows = 8;
+    box.value = formattedEmail;
+    box.style.width = '100%';
+    box.style.border = '1px solid rgba(255, 255, 255, 0.13)';
+    box.style.borderRadius = '0.5rem';
+    box.style.padding = '0.75rem 0.85rem';
+    box.style.background = 'rgba(8, 8, 8, 0.72)';
+    box.style.color = 'var(--color-text)';
+    box.style.font = 'inherit';
+    box.style.fontSize = '0.82rem';
+    box.style.lineHeight = '1.5';
+
+    wrapper.append(label, box);
+    status.insertAdjacentElement('afterend', wrapper);
+    box.focus();
+    box.select();
+  };
+
+  const setStatus = (message, state, options = {}) => {
+    const { mailtoHref = '', formattedEmail = '' } = options;
+    clearFallbackBox();
     status.replaceChildren();
     status.append(document.createTextNode(message));
-    if (mailtoUrl) {
+
+    if (mailtoHref) {
       const link = document.createElement('a');
-      link.href = mailtoUrl;
+      link.href = mailtoHref;
       link.textContent = CONTACT_EMAIL;
-      status.append(link, document.createTextNode(' directly.'));
+      link.style.textDecoration = 'underline';
+      link.style.fontWeight = '600';
+      status.append(link, document.createTextNode('.'));
     }
+
+    if (formattedEmail) {
+      const actions = document.createElement('span');
+      actions.style.display = 'flex';
+      actions.style.flexWrap = 'wrap';
+      actions.style.alignItems = 'center';
+      actions.style.gap = '0.6rem';
+      actions.style.marginTop = '0.55rem';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.id = 'cv-copy-enquiry';
+      copyBtn.className = 'button button--small button--outline';
+      copyBtn.textContent = 'Copy Enquiry Email';
+
+      const copyNote = document.createElement('span');
+      copyNote.id = 'cv-copy-note';
+      copyNote.style.color = 'var(--color-text-muted)';
+
+      copyBtn.addEventListener('click', async () => {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          try {
+            await navigator.clipboard.writeText(formattedEmail);
+            clearFallbackBox();
+            copyNote.textContent = 'Complete enquiry copied. Paste it into an email to complete your request.';
+            copyNote.style.color = 'var(--color-accent-cyan)';
+            return;
+          } catch {
+            // Fall through to manual selection fallback.
+          }
+        }
+        copyNote.textContent = 'Automatic clipboard access is unavailable. Copy the selected enquiry below.';
+        copyNote.style.color = '#ffaaaa';
+        showClipboardFallback(formattedEmail);
+      });
+
+      actions.append(copyBtn, copyNote);
+      status.append(actions);
+    }
+
     if (state) status.dataset.state = state;
     else delete status.dataset.state;
   };
@@ -363,26 +450,37 @@ if ('IntersectionObserver' in window) {  if (!motionPreference?.matches) {
       reason
     ].join('\n');
 
-    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(EMAIL_SUBJECT)}&body=${encodeURIComponent(body)}`;
+    const formattedEmail = [
+      `To: ${CONTACT_EMAIL}`,
+      `Subject: ${EMAIL_SUBJECT}`,
+      '',
+      body
+    ].join('\n');
+
+    const baseMailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(EMAIL_SUBJECT)}`;
+    const fullMailtoUrl = `${baseMailtoUrl}&body=${encodeURIComponent(body)}`;
+
+    if (fullMailtoUrl.length > MAX_MAILTO_URL_LENGTH) {
+      setStatus(
+        'Your enquiry is too long for automatic mailto pre-filling, so nothing was truncated. Copy the complete enquiry below and send it to ',
+        'success',
+        { mailtoHref: baseMailtoUrl, formattedEmail }
+      );
+      return;
+    }
 
     try {
-      const mailLink = document.createElement('a');
-      mailLink.href = mailtoUrl;
-      mailLink.style.display = 'none';
-      document.body.append(mailLink);
-      mailLink.click();
-      mailLink.remove();
-
+      window.location.href = fullMailtoUrl;
       setStatus(
-        'Your email application should open with a pre-filled enquiry draft—please send that email to complete your request. If nothing opened, email ',
+        'Your email application should open with a pre-filled enquiry draft—please send that email to complete your request. If nothing opened, use Copy Enquiry Email or email ',
         'success',
-        mailtoUrl
+        { mailtoHref: fullMailtoUrl, formattedEmail }
       );
     } catch {
       setStatus(
-        'Your browser could not open an email application automatically. Please send your enquiry to ',
+        'Your browser could not open an email application automatically. Use Copy Enquiry Email or send your enquiry to ',
         'error',
-        `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(EMAIL_SUBJECT)}`
+        { mailtoHref: baseMailtoUrl, formattedEmail }
       );
     }
   });
