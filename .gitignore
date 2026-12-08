@@ -1,0 +1,28 @@
+# Build and local runtime state
+/dist/
+/.wrangler/
+/node_modules/
+
+# Private documents, secrets, and local configuration
+/assets/documents/
+/assets/arete-symbol.png
+/assets/favicon-48.png
+/.dev.vars*
+/.env
+/.env.*
+/.secrets/
+/secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Archived Cloudflare backend and local verification tooling (preserved locally only)
+/functions/
+/migrations/
+/workers/
+/scripts/
+/wrangler.jsonc
+/wrangler.cleanup.jsonc
+/package.json
+/package-lock.json
